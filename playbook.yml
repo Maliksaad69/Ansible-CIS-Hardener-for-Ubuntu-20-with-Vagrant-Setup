@@ -1,0 +1,54 @@
+---
+- name: CIS Harden Ubuntu 20.04 Vagrant VM
+  hosts: ubuntu-vm
+  become: true
+  any_errors_fatal: false
+  ignore_errors: true
+  vars:
+    # ---------- All sections enabled ----------
+    ubtu20cis_section1_patch: true
+    ubtu20cis_section2_patch: true
+    ubtu20cis_section3_patch: true
+    ubtu20cis_section4_patch: true
+    ubtu20cis_section5_patch: true
+    ubtu20cis_section6_patch: true
+    ubtu20cis_section7_patch: true
+
+    # ---------- Avoid SSH/sudo lockout on Vagrant VM ----------
+    ubtu20cis_rule_5_2_4: false                  # skip sudo password enforcement
+    ubtu20cis_rule_5_4_1_1: false                # skip password expiration (locks out vagrant)
+    ubtu20cis_rule_5_4_1_2: false                # skip min password days
+    ubtu20cis_rule_5_4_1_3: false                # skip password expiration warning
+    ubtu20cis_rule_5_4_1_5: false                # skip inactive password lock
+    ubtu20cis_rule_5_4_1_6: false                # skip chage -l (sudo for system users)
+
+    # ---------- Vagrant-friendly overrides ----------
+    ubtu20cis_allow_autofs: true
+    ubtu20cis_ipv6_required: true
+    ubtu20cis_firewall_package: ufw
+    ubtu20cis_xwindows_required: false
+    ubtu20cis_print_server: false
+    ubtu20cis_cups_server: false
+    ubtu20cis_rule_6_1_1: false                  # skip AIDE install
+    ubtu20cis_config_aide: false                 # skip AIDE config
+    ubtu20cis_rule_1_1_1_9: false                # keep USB storage
+    ubtu20cis_rule_1_2_2_1: false                # skip apt upgrade (Ansible 2.21 bug)
+    ubtu20cis_rule_3_1_3: false                  # keep bluetooth
+
+    # ---------- Time sync ----------
+    ubtu20cis_time_sync_tool: systemd-timesyncd
+    ubtu20cis_time_servers:
+      - name: time.cloudflare.com
+        options: iburst
+      - name: ntp.ubuntu.com
+        options: iburst
+
+    # ---------- Password quality (kept, safe) ----------
+    ubtu20cis_faillock_deny: 5
+    ubtu20cis_faillock_unlock_time: 900
+    ubtu20cis_passwd_minlen_value: 8
+    ubtu20cis_pam_password:
+      minlen: "8"
+
+  roles:
+    - role: /home/saad/Desktop/UBUNTU20-CIS

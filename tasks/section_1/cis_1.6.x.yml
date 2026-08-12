@@ -1,0 +1,110 @@
+---
+
+- name: "1.6.1 | PATCH | Ensure /etc/motd is configured"
+  when: ubtu20cis_rule_1_6_1
+  tags:
+    - level1-server
+    - level1-workstation
+    - automated
+    - patch
+    - rule_1.6.1
+    - motd
+  block:
+    - name: "1.6.1 | PATCH | Ensure /etc/motd is configured | motd"
+      ansible.builtin.template:
+        src: etc/motd.j2
+        dest: /etc/motd
+        owner: root
+        group: root
+        mode: 'u-x,go-wx'
+
+    - name: "1.6.1 | PATCH | Ensure /etc/motd is configured | disable dynamic_motd"
+      when: ubtu20cis_disable_dynamic_motd
+      ansible.builtin.lineinfile:
+        path: /etc/pam.d/sshd
+        regexp: "{{ item.regexp }}"
+        line: "{{ item.line }}"
+      loop:
+        - {regexp: 'session\s+optional\s+pam_motd.so\s+motd=/run/motd.dynamic', line: '# 1\'}
+        - {regexp: 'session\s+optional\s+pam_motd.so noupdate', line: '# 1\'}
+        - {regexp: '# Pam_motd.so disabled for CIS benchmark', line: '# Pam_motd.so disabled for CIS benchmark'}
+
+- name: "1.6.2 | PATCH | Ensure /etc/issue is configured"
+  when: ubtu20cis_rule_1_6_2
+  tags:
+    - level1-server
+    - level1-workstation
+    - automated
+    - patch
+    - rule_1.6.2
+    - banner
+  ansible.builtin.template:
+    src: etc/issue.j2
+    dest: /etc/issue
+    owner: root
+    group: root
+    mode: 'u-x,go-wx'
+
+- name: "1.6.3 | PATCH | Ensure /etc/issue.net is configured"
+  when: ubtu20cis_rule_1_6_3
+  tags:
+    - level1-server
+    - level1-workstation
+    - automated
+    - patch
+    - rule_1.6.3
+    - banner
+  ansible.builtin.template:
+    src: etc/issue.net.j2
+    dest: /etc/issue.net
+    owner: root
+    group: root
+    mode: 'u-x,go-wx'
+
+- name: "1.6.4 | PATCH | Ensure access to /etc/motd is configured"
+  when: ubtu20cis_rule_1_6_4
+  tags:
+    - level1-server
+    - level1-workstation
+    - automated
+    - patch
+    - rule_1.6.4
+    - permissions
+    - motd
+  ansible.builtin.file:
+    path: /etc/motd
+    owner: root
+    group: root
+    mode: 'u-x,go-wx'
+
+- name: "1.6.5 | PATCH | Ensure access to /etc/issue is configured"
+  when: ubtu20cis_rule_1_6_5
+  tags:
+    - level1-server
+    - level1-workstation
+    - automated
+    - patch
+    - rule_1.6.5
+    - permissions
+    - banner
+  ansible.builtin.file:
+    path: /etc/issue
+    owner: root
+    group: root
+    mode: 'u-x,go-wx'
+
+- name: "1.6.6 | PATCH | Ensure access to /etc/issue.net is configured"
+  when: ubtu20cis_rule_1_6_6
+  tags:
+    - level1-server
+    - level1-workstation
+    - automated
+    - patch
+    - rule_1.6.6
+    - permissions
+    - banner
+  ansible.builtin.file:
+    path: /etc/issue.net
+    owner: root
+    group: root
+    mode: 'u-x,go-wx'

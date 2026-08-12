@@ -1,0 +1,971 @@
+Here's a full English version of how to use this Ansible role with a Vagrant VM.
+    
+    
+    
+    What this repo is
+    
+    This is an Ansible role (not a standalone playbook) that applies CIS Benchmark hardening to Ubuntu 22.04 systems. To use it against a Vagrant VM, you need to wrap it in a
+    playbook and point Ansible at the VM.
+    
+    
+    
+    Step-by-step
+    
+    1. Spin up a Vagrant VM
+    
+    Create a Vagrantfile somewhere (e.g. ~/vms/cis-harden/Vagrantfile):
+    
+    ruby
+    Vagrant.configure("2") do |config|
+      config.vm.box = "ubuntu/jammy64"
+      config.vm.hostname = "cis-hardened"
+      config.vm.network "private_network", type: "dhcp"
+    
+      config.vm.provider "virtualbox" do |vb|
+        vb.memory = "2048"
+        vb.cpus = 2
+      end
+    end
+    
+    Here's a full English version of how to use this Ansible role with a Vagrant VM.
+    
+    
+    
+    What this repo is
+    
+    This is an Ansible role (not a standalone playbook) that applies CIS Benchmark hardening to Ubuntu 22.04 systems. To use it against a Vagrant VM, you need to wrap it in a
+    playbook and point Ansible at the VM.
+    
+    
+    
+    Step-by-step
+    
+    1. Spin up a Vagrant VM
+    
+    Create a Vagrantfile somewhere (e.g. ~/vms/cis-harden/Vagrantfile):
+    
+    ruby
+    Vagrant.configure("2") do |config|
+      config.vm.box = "ubuntu/jammy64"
+      config.vm.hostname = "cis-hardened"
+      config.vm.network "private_network", type: "dhcp"
+    
+      config.vm.provider "virtualbox" do |vb|
+        vb.memory = "2048"
+        vb.cpus = 2
+      end
+    end
+    
+    
+    Then:
+    
+    bash
+    mkdir -p ~/vms/cis-harden
+    cd ~/vms/cis-harden
+    vagrant up
+    
+    
+    Get the VM's IP and SSH config:
+    
+    bash
+    vagrant ssh-config
+    
+    
+    You'll see something like:
+    
+    
+    Host default
+      HostName 127.0.0.1
+      Port 2222
+      User vagrant
+      IdentityFile ~/vms/cis-harden/.vagrant/machines/default/virtualbox/private_key
+    
+    
+    2. Create a playbook that references the role
+    
+    In the repo directory itself (/home/saad/Desktop/ansible-cis-ubuntu-2204), create a file called playbook.yml:
+    
+    yaml
+    
+    - name: CIS Harden Vagrant VM
+      hosts: ubuntu-vm
+      become: true
+      vars:
+        cis_ubuntu2204_section1: true
+        cis_ubuntu2204_section2: true
+        cis_ubuntu2204_section3: true
+        cis_ubuntu2204_section4: true
+        cis_ubuntu2204_section5: true
+        cis_ubuntu2204_section6: true
+        cis_ubuntu2204_section7: true
+    
+        # Critical: provide your SSH pub key or you'll get locked out!
+        # Option A: provide a key
+        # cis_ubuntu2204_rule_5_1_24_ssh_pub_key: "ssh-ed25519 AAAAC3..."
+        # cis_ubuntu2204_rule_5_1_24_ssh_user: "vagrant"
+        # Option B: skip pubkey enforcement (less secure, OK for testing)
+        cis_ubuntu2204_rule_5_1_24: false
+    
+        cis_ubuntu2204_allow_autofs: true
+        cis_ubuntu2204_required_ipv6: true
+        cis_ubuntu2204_firewall: ufw
+        cis_ubuntu2204_allow_gdm_gui: false
+    
+      roles:
+        - role: /home/saad/Desktop/ansible-cis-ubuntu-2204
+    
+    
+    3. Run Ansible against the Vagrant VM
+    
+    From the repo directory, run the playbook directly with the VM's connection details:
+    
+    bash
+    ansible-playbook -i "127.0.0.1:2222," \
+      -u vagrant \
+      --private-key=~/.vagrant.d/insecure_private_key \
+      --ssh-common-args='-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null' \
+      playbook.yml
+    
+    
+    Or if Vagrant generated a specific private key (newer Vagrant versions):
+    
+    bash
+    ansible-playbook -i "127.0.0.1:2222," \
+      -u vagrant \
+      --private-key=~/.vagrant.d/keys/vagrant.rsa \
+      --ssh-common-args='-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null' \
+      playbook.yml
+    
+    
+    Or using a proper inventory file (inventory.yml):
+    
+    yaml
+    
+    all:
+      hosts:
+        ubuntu-vm:
+          ansible_host: 127.0.0.1
+          ansible_port: 2222
+          ansible_user: vagrant
+          ansible_ssh_private_key_file: ~/.vagrant.d/insecure_private_key
+          ansible_become: true
+          ansible_become_method: sudo
+    
+    
+    Then run:
+    
+    bash
+    ansible-playbook -i inventory.yml playbook.yml
+    
+    
+    
+    
+    One-liner to verify connectivity first
+    
+    bash
+    ansible -i "127.0.0.1:2222," -u vagrant \
+      --private-key=~/.vagrant.d/insecure_private_key \
+      --ssh-common-args='-o StrictHostKeyChecking=no' \
+      -m ping all
+    
+    
+    
+    
+    ⚠️ Critical: don't lock yourself out
+    
+    The CIS role disables password SSH auth and switches to pubkey-only. If you don't provide a valid SSH pub key via cis_ubuntu2204_rule_5_1_24_ssh_pub_key, the
+    cis_ubuntu2204_rule_5_1_24 task will lock out the vagrant user.
+    
+    For a test VM, the easiest approach is:
+    
+    yaml
+    cis_ubuntu2204_rule_5_1_24: false
+    
+    
+    This skips the SSH key enforcement entirely. On a real system you'd set the pub key properly.
+    
+    
+    
+    Snapshot before hardening
+    
+    Always take a snapshot before running CIS hardening on the VM:
+    
+    bash
+    vagrant snapshot push
+    
+    
+    If things go wrong (e.g. you get locked out):
+    
+    bash
+    vagrant snapshot pop
+    
+    
+    
+    
+    Running only specific sections
+    
+    To test safely, run just Section 1 (filesystem + boot) first by setting the others to false:
+    
+    yaml
+    cis_ubuntu2204_section1: true
+    cis_ubuntu2204_section2: false
+    cis_ubuntu2204_section3: false
+    cis_ubuntu2204_section4: false
+    cis_ubuntu2204_section5: false
+    cis_ubuntu2204_section6: false
+    cis_ubuntu2204_section7: false
+    
+    
+    Then run all sections once you're confident.
+    
+    
+    
+    Want me to write out the playbook.yml file with Vagrant-safe defaults right here, so you can run it immediately?
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯Here's a full English version of how to use this Ansible role with a Vagrant VM.
+    
+    
+    
+    What this repo is
+    
+    This is an Ansible role (not a standalone playbook) that applies CIS Benchmark hardening to Ubuntu 22.04 systems. To use it against a Vagrant VM, you need to wrap it in a
+    playbook and point Ansible at the VM.
+    
+    
+    
+    Step-by-step
+    
+    1. Spin up a Vagrant VM
+    
+    Create a Vagrantfile somewhere (e.g. ~/vms/cis-harden/Vagrantfile):
+    
+    ruby
+    Vagrant.configure("2") do |config|
+      config.vm.box = "ubuntu/jammy64"
+      config.vm.hostname = "cis-hardened"
+      config.vm.network "private_network", type: "dhcp"
+    
+      config.vm.provider "virtualbox" do |vb|
+        vb.memory = "2048"
+        vb.cpus = 2
+      end
+    end
+    
+    
+    Then:
+    
+    bash
+    mkdir -p ~/vms/cis-harden
+    cd ~/vms/cis-harden
+    vagrant up
+    
+    
+    Get the VM's IP and SSH config:
+    
+    bash
+    vagrant ssh-config
+    
+    
+    You'll see something like:
+    
+    
+    Host default
+      HostName 127.0.0.1
+      Port 2222
+      User vagrant
+      IdentityFile ~/vms/cis-harden/.vagrant/machines/default/virtualbox/private_key
+    
+    
+    2. Create a playbook that references the role
+    
+    In the repo directory itself (/home/saad/Desktop/ansible-cis-ubuntu-2204), create a file called playbook.yml:
+    
+    yaml
+    
+    - name: CIS Harden Vagrant VM
+      hosts: ubuntu-vm
+      become: true
+      vars:
+        cis_ubuntu2204_section1: true
+        cis_ubuntu2204_section2: true
+        cis_ubuntu2204_section3: true
+        cis_ubuntu2204_section4: true
+        cis_ubuntu2204_section5: true
+        cis_ubuntu2204_section6: true
+        cis_ubuntu2204_section7: true
+    
+        # Critical: provide your SSH pub key or you'll get locked out!
+        # Option A: provide a key
+        # cis_ubuntu2204_rule_5_1_24_ssh_pub_key: "ssh-ed25519 AAAAC3..."
+        # cis_ubuntu2204_rule_5_1_24_ssh_user: "vagrant"
+        # Option B: skip pubkey enforcement (less secure, OK for testing)
+        cis_ubuntu2204_rule_5_1_24: false
+    
+        cis_ubuntu2204_allow_autofs: true
+        cis_ubuntu2204_required_ipv6: true
+        cis_ubuntu2204_firewall: ufw
+        cis_ubuntu2204_allow_gdm_gui: false
+    
+      roles:
+        - role: /home/saad/Desktop/ansible-cis-ubuntu-2204
+    
+    
+    3. Run Ansible against the Vagrant VM
+    
+    From the repo directory, run the playbook directly with the VM's connection details:
+    
+    bash
+    ansible-playbook -i "127.0.0.1:2222," \
+      -u vagrant \
+      --private-key=~/.vagrant.d/insecure_private_key \
+      --ssh-common-args='-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null' \
+      playbook.yml
+    
+    
+    Or if Vagrant generated a specific private key (newer Vagrant versions):
+    
+    bash
+    ansible-playbook -i "127.0.0.1:2222," \
+      -u vagrant \
+      --private-key=~/.vagrant.d/keys/vagrant.rsa \
+      --ssh-common-args='-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null' \
+      playbook.yml
+    
+    
+    Or using a proper inventory file (inventory.yml):
+    
+    yaml
+    
+    all:
+      hosts:
+        ubuntu-vm:
+          ansible_host: 127.0.0.1
+          ansible_port: 2222
+          ansible_user: vagrant
+          ansible_ssh_private_key_file: ~/.vagrant.d/insecure_private_key
+          ansible_become: true
+          ansible_become_method: sudo
+    
+    
+    Then run:
+    
+    bash
+    ansible-playbook -i inventory.yml playbook.yml
+    
+    
+    
+    
+    One-liner to verify connectivity first
+    
+    bash
+    ansible -i "127.0.0.1:2222," -u vagrant \
+      --private-key=~/.vagrant.d/insecure_private_key \
+      --ssh-common-args='-o StrictHostKeyChecking=no' \
+      -m ping all
+    
+    
+    
+    
+    ⚠️ Critical: don't lock yourself out
+    
+    The CIS role disables password SSH auth and switches to pubkey-only. If you don't provide a valid SSH pub key via cis_ubuntu2204_rule_5_1_24_ssh_pub_key, the
+    cis_ubuntu2204_rule_5_1_24 task will lock out the vagrant user.
+    
+    For a test VM, the easiest approach is:
+    
+    yaml
+    cis_ubuntu2204_rule_5_1_24: false
+    
+    
+    This skips the SSH key enforcement entirely. On a real system you'd set the pub key properly.
+    
+    
+    
+    Snapshot before hardening
+    
+    Always take a snapshot before running CIS hardening on the VM:
+    
+    bash
+    vagrant snapshot push
+    
+    
+    If things go wrong (e.g. you get locked out):
+    
+    bash
+    vagrant snapshot pop
+    
+    
+    
+    
+    Running only specific sections
+    
+    To test safely, run just Section 1 (filesystem + boot) first by setting the others to false:
+    
+    yaml
+    cis_ubuntu2204_section1: true
+    cis_ubuntu2204_section2: false
+    cis_ubuntu2204_section3: false
+    cis_ubuntu2204_section4: false
+    cis_ubuntu2204_section5: false
+    cis_ubuntu2204_section6: false
+    cis_ubuntu2204_section7: false
+    
+    
+    Then run all sections once you're confident.
+    
+    
+    
+    Want me to write out the playbook.yml file with Vagrant-safe defaults right here, so you can run it immediately?
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯Here's a full English version of how to use this Ansible role with a Vagrant VM.
+    
+    
+    
+    What this repo is
+    
+    This is an Ansible role (not a standalone playbook) that applies CIS Benchmark hardening to Ubuntu 22.04 systems. To use it against a Vagrant VM, you need to wrap it in a
+    playbook and point Ansible at the VM.
+    
+    
+    
+    Step-by-step
+    
+    1. Spin up a Vagrant VM
+    
+    Create a Vagrantfile somewhere (e.g. ~/vms/cis-harden/Vagrantfile):
+    
+    ruby
+    Vagrant.configure("2") do |config|
+      config.vm.box = "ubuntu/jammy64"
+      config.vm.hostname = "cis-hardened"
+      config.vm.network "private_network", type: "dhcp"
+    
+      config.vm.provider "virtualbox" do |vb|
+        vb.memory = "2048"
+        vb.cpus = 2
+      end
+    end
+    
+    
+    Then:
+    
+    bash
+    mkdir -p ~/vms/cis-harden
+    cd ~/vms/cis-harden
+    vagrant up
+    
+    
+    Get the VM's IP and SSH config:
+    
+    bash
+    vagrant ssh-config
+    
+    
+    You'll see something like:
+    
+    
+    Host default
+      HostName 127.0.0.1
+      Port 2222
+      User vagrant
+      IdentityFile ~/vms/cis-harden/.vagrant/machines/default/virtualbox/private_key
+    
+    
+    2. Create a playbook that references the role
+    
+    In the repo directory itself (/home/saad/Desktop/ansible-cis-ubuntu-2204), create a file called playbook.yml:
+    
+    yaml
+    
+    - name: CIS Harden Vagrant VM
+      hosts: ubuntu-vm
+      become: true
+      vars:
+        cis_ubuntu2204_section1: true
+        cis_ubuntu2204_section2: true
+        cis_ubuntu2204_section3: true
+        cis_ubuntu2204_section4: true
+        cis_ubuntu2204_section5: true
+        cis_ubuntu2204_section6: true
+        cis_ubuntu2204_section7: true
+    
+        # Critical: provide your SSH pub key or you'll get locked out!
+        # Option A: provide a key
+        # cis_ubuntu2204_rule_5_1_24_ssh_pub_key: "ssh-ed25519 AAAAC3..."
+        # cis_ubuntu2204_rule_5_1_24_ssh_user: "vagrant"
+        # Option B: skip pubkey enforcement (less secure, OK for testing)
+        cis_ubuntu2204_rule_5_1_24: false
+    
+        cis_ubuntu2204_allow_autofs: true
+        cis_ubuntu2204_required_ipv6: true
+        cis_ubuntu2204_firewall: ufw
+        cis_ubuntu2204_allow_gdm_gui: false
+    
+      roles:
+        - role: /home/saad/Desktop/ansible-cis-ubuntu-2204
+    
+    
+    3. Run Ansible against the Vagrant VM
+    
+    From the repo directory, run the playbook directly with the VM's connection details:
+    
+    bash
+    ansible-playbook -i "127.0.0.1:2222," \
+      -u vagrant \
+      --private-key=~/.vagrant.d/insecure_private_key \
+      --ssh-common-args='-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null' \
+      playbook.yml
+    
+    
+    Or if Vagrant generated a specific private key (newer Vagrant versions):
+    
+    bash
+    ansible-playbook -i "127.0.0.1:2222," \
+      -u vagrant \
+      --private-key=~/.vagrant.d/keys/vagrant.rsa \
+      --ssh-common-args='-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null' \
+      playbook.yml
+    
+    
+    Or using a proper inventory file (inventory.yml):
+    
+    yaml
+    
+    all:
+      hosts:
+        ubuntu-vm:
+          ansible_host: 127.0.0.1
+          ansible_port: 2222
+          ansible_user: vagrant
+          ansible_ssh_private_key_file: ~/.vagrant.d/insecure_private_key
+          ansible_become: true
+          ansible_become_method: sudo
+    
+    
+    Then run:
+    
+    bash
+    ansible-playbook -i inventory.yml playbook.yml
+    
+    
+    
+    
+    One-liner to verify connectivity first
+    
+    bash
+    ansible -i "127.0.0.1:2222," -u vagrant \
+      --private-key=~/.vagrant.d/insecure_private_key \
+      --ssh-common-args='-o StrictHostKeyChecking=no' \
+      -m ping all
+    
+    
+    
+    
+    ⚠️ Critical: don't lock yourself out
+    
+    The CIS role disables password SSH auth and switches to pubkey-only. If you don't provide a valid SSH pub key via cis_ubuntu2204_rule_5_1_24_ssh_pub_key, the
+    cis_ubuntu2204_rule_5_1_24 task will lock out the vagrant user.
+    
+    For a test VM, the easiest approach is:
+    
+    yaml
+    cis_ubuntu2204_rule_5_1_24: false
+    
+    
+    This skips the SSH key enforcement entirely. On a real system you'd set the pub key properly.
+    
+    
+    
+    Snapshot before hardening
+    
+    Always take a snapshot before running CIS hardening on the VM:
+    
+    bash
+    vagrant snapshot push
+    
+    
+    If things go wrong (e.g. you get locked out):
+    
+    bash
+    vagrant snapshot pop
+    
+    
+    
+    
+    Running only specific sections
+    
+    To test safely, run just Section 1 (filesystem + boot) first by setting the others to false:
+    
+    yaml
+    cis_ubuntu2204_section1: true
+    cis_ubuntu2204_section2: false
+    cis_ubuntu2204_section3: false
+    cis_ubuntu2204_section4: false
+    cis_ubuntu2204_section5: false
+    cis_ubuntu2204_section6: false
+    cis_ubuntu2204_section7: false
+    
+    
+    Then run all sections once you're confident.
+    
+    
+    
+    Want me to write out the playbook.yml file with Vagrant-safe defaults right here, so you can run it immediately?
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯Here's a full English version of how to use this Ansible role with a Vagrant VM.
+    
+    
+    
+    What this repo is
+    
+    This is an Ansible role (not a standalone playbook) that applies CIS Benchmark hardening to Ubuntu 22.04 systems. To use it against a Vagrant VM, you need to wrap it in a
+    playbook and point Ansible at the VM.
+    
+    
+    
+    Step-by-step
+    
+    1. Spin up a Vagrant VM
+    
+    Create a Vagrantfile somewhere (e.g. ~/vms/cis-harden/Vagrantfile):
+    
+    ruby
+    Vagrant.configure("2") do |config|
+      config.vm.box = "ubuntu/jammy64"
+      config.vm.hostname = "cis-hardened"
+      config.vm.network "private_network", type: "dhcp"
+    
+      config.vm.provider "virtualbox" do |vb|
+        vb.memory = "2048"
+        vb.cpus = 2
+      end
+    end
+    
+    
+    Then:
+    
+    bash
+    mkdir -p ~/vms/cis-harden
+    cd ~/vms/cis-harden
+    vagrant up
+    
+    
+    Get the VM's IP and SSH config:
+    
+    bash
+    vagrant ssh-config
+    
+    
+    You'll see something like:
+    
+    
+    Host default
+      HostName 127.0.0.1
+      Port 2222
+      User vagrant
+      IdentityFile ~/vms/cis-harden/.vagrant/machines/default/virtualbox/private_key
+    
+    
+    2. Create a playbook that references the role
+    
+    In the repo directory itself (/home/saad/Desktop/ansible-cis-ubuntu-2204), create a file called playbook.yml:
+    
+    yaml
+    
+    - name: CIS Harden Vagrant VM
+      hosts: ubuntu-vm
+      become: true
+      vars:
+        cis_ubuntu2204_section1: true
+        cis_ubuntu2204_section2: true
+        cis_ubuntu2204_section3: true
+        cis_ubuntu2204_section4: true
+        cis_ubuntu2204_section5: true
+        cis_ubuntu2204_section6: true
+        cis_ubuntu2204_section7: true
+    
+        # Critical: provide your SSH pub key or you'll get locked out!
+        # Option A: provide a key
+        # cis_ubuntu2204_rule_5_1_24_ssh_pub_key: "ssh-ed25519 AAAAC3..."
+        # cis_ubuntu2204_rule_5_1_24_ssh_user: "vagrant"
+        # Option B: skip pubkey enforcement (less secure, OK for testing)
+        cis_ubuntu2204_rule_5_1_24: false
+    
+        cis_ubuntu2204_allow_autofs: true
+        cis_ubuntu2204_required_ipv6: true
+        cis_ubuntu2204_firewall: ufw
+        cis_ubuntu2204_allow_gdm_gui: false
+    
+      roles:
+        - role: /home/saad/Desktop/ansible-cis-ubuntu-2204
+    
+    
+    3. Run Ansible against the Vagrant VM
+    
+    From the repo directory, run the playbook directly with the VM's connection details:
+    
+    bash
+    ansible-playbook -i "127.0.0.1:2222," \
+      -u vagrant \
+      --private-key=~/.vagrant.d/insecure_private_key \
+      --ssh-common-args='-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null' \
+      playbook.yml
+    
+    
+    Or if Vagrant generated a specific private key (newer Vagrant versions):
+    
+    bash
+    ansible-playbook -i "127.0.0.1:2222," \
+      -u vagrant \
+      --private-key=~/.vagrant.d/keys/vagrant.rsa \
+      --ssh-common-args='-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null' \
+      playbook.yml
+    
+    
+    Or using a proper inventory file (inventory.yml):
+    
+    yaml
+    
+    all:
+      hosts:
+        ubuntu-vm:
+          ansible_host: 127.0.0.1
+          ansible_port: 2222
+          ansible_user: vagrant
+          ansible_ssh_private_key_file: ~/.vagrant.d/insecure_private_key
+          ansible_become: true
+          ansible_become_method: sudo
+    
+    
+    Then run:
+    
+    bash
+    ansible-playbook -i inventory.yml playbook.yml
+    
+    
+    
+    
+    One-liner to verify connectivity first
+    
+    bash
+    ansible -i "127.0.0.1:2222," -u vagrant \
+      --private-key=~/.vagrant.d/insecure_private_key \
+      --ssh-common-args='-o StrictHostKeyChecking=no' \
+      -m ping all
+    
+    
+    
+    
+    ⚠️ Critical: don't lock yourself out
+    
+    The CIS role disables password SSH auth and switches to pubkey-only. If you don't provide a valid SSH pub key via cis_ubuntu2204_rule_5_1_24_ssh_pub_key, the
+    cis_ubuntu2204_rule_5_1_24 task will lock out the vagrant user.
+    
+    For a test VM, the easiest approach is:
+    
+    yaml
+    cis_ubuntu2204_rule_5_1_24: false
+    
+    
+    This skips the SSH key enforcement entirely. On a real system you'd set the pub key properly.
+    
+    
+    
+    Snapshot before hardening
+    
+    Always take a snapshot before running CIS hardening on the VM:
+    
+    bash
+    vagrant snapshot push
+    
+    
+    If things go wrong (e.g. you get locked out):
+    
+    bash
+    vagrant snapshot pop
+    
+    
+    
+    
+    Running only specific sections
+    
+    To test safely, run just Section 1 (filesystem + boot) first by setting the others to false:
+    
+    yaml
+    cis_ubuntu2204_section1: true
+    cis_ubuntu2204_section2: false
+    cis_ubuntu2204_section3: false
+    cis_ubuntu2204_section4: false
+    cis_ubuntu2204_section5: false
+    cis_ubuntu2204_section6: false
+    cis_ubuntu2204_section7: false
+    
+    
+    Then run all sections once you're confident.
+    
+    
+    
+    Want me to write out the playbook.yml file with Vagrant-safe defaults right here, so you can run it immediately?
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+    Then:
+    
+    bash
+    mkdir -p ~/vms/cis-harden
+    cd ~/vms/cis-harden
+    vagrant up
+    
+    
+    Get the VM's IP and SSH config:
+    
+    bash
+    vagrant ssh-config
+    
+    
+    You'll see something like:
+    
+    
+    Host default
+      HostName 127.0.0.1
+      Port 2222
+      User vagrant
+      IdentityFile ~/vms/cis-harden/.vagrant/machines/default/virtualbox/private_key
+    
+    
+    2. Create a playbook that references the role
+    
+    In the repo directory itself (/home/saad/Desktop/ansible-cis-ubuntu-2204), create a file called playbook.yml:
+    
+    yaml
+    
+    - name: CIS Harden Vagrant VM
+      hosts: ubuntu-vm
+      become: true
+      vars:
+        cis_ubuntu2204_section1: true
+        cis_ubuntu2204_section2: true
+        cis_ubuntu2204_section3: true
+        cis_ubuntu2204_section4: true
+        cis_ubuntu2204_section5: true
+        cis_ubuntu2204_section6: true
+        cis_ubuntu2204_section7: true
+    
+        # Critical: provide your SSH pub key or you'll get locked out!
+        # Option A: provide a key
+        # cis_ubuntu2204_rule_5_1_24_ssh_pub_key: "ssh-ed25519 AAAAC3..."
+        # cis_ubuntu2204_rule_5_1_24_ssh_user: "vagrant"
+        # Option B: skip pubkey enforcement (less secure, OK for testing)
+        cis_ubuntu2204_rule_5_1_24: false
+    
+        cis_ubuntu2204_allow_autofs: true
+        cis_ubuntu2204_required_ipv6: true
+        cis_ubuntu2204_firewall: ufw
+        cis_ubuntu2204_allow_gdm_gui: false
+    
+      roles:
+        - role: /home/saad/Desktop/ansible-cis-ubuntu-2204
+    
+    
+    3. Run Ansible against the Vagrant VM
+    
+    From the repo directory, run the playbook directly with the VM's connection details:
+    
+    bash
+    ansible-playbook -i "127.0.0.1:2222," \
+      -u vagrant \
+      --private-key=~/.vagrant.d/insecure_private_key \
+      --ssh-common-args='-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null' \
+      playbook.yml
+    
+    
+    Or if Vagrant generated a specific private key (newer Vagrant versions):
+    
+    bash
+    ansible-playbook -i "127.0.0.1:2222," \
+      -u vagrant \
+      --private-key=~/.vagrant.d/keys/vagrant.rsa \
+      --ssh-common-args='-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null' \
+      playbook.yml
+    
+    
+    Or using a proper inventory file (inventory.yml):
+    
+    yaml
+    
+    all:
+      hosts:
+        ubuntu-vm:
+          ansible_host: 127.0.0.1
+          ansible_port: 2222
+          ansible_user: vagrant
+          ansible_ssh_private_key_file: ~/.vagrant.d/insecure_private_key
+          ansible_become: true
+          ansible_become_method: sudo
+    
+    
+    Then run:
+    
+    bash
+    ansible-playbook -i inventory.yml playbook.yml
+    
+    
+    
+    
+    One-liner to verify connectivity first
+    
+    bash
+    ansible -i "127.0.0.1:2222," -u vagrant \
+      --private-key=~/.vagrant.d/insecure_private_key \
+      --ssh-common-args='-o StrictHostKeyChecking=no' \
+      -m ping all
+    
+    
+    
+    
+    ⚠️ Critical: don't lock yourself out
+    
+    The CIS role disables password SSH auth and switches to pubkey-only. If you don't provide a valid SSH pub key via cis_ubuntu2204_rule_5_1_24_ssh_pub_key, the
+    cis_ubuntu2204_rule_5_1_24 task will lock out the vagrant user.
+    
+    For a test VM, the easiest approach is:
+    
+    yaml
+    cis_ubuntu2204_rule_5_1_24: false
+    
+    
+    This skips the SSH key enforcement entirely. On a real system you'd set the pub key properly.
+    
+    
+    
+    Snapshot before hardening
+    
+    Always take a snapshot before running CIS hardening on the VM:
+    
+    bash
+    vagrant snapshot push
+    
+    
+    If things go wrong (e.g. you get locked out):
+    
+    bash
+    vagrant snapshot pop
+    
+    
+    
+    
+    Running only specific sections
+    
+    To test safely, run just Section 1 (filesystem + boot) first by setting the others to false:
+    
+    yaml
+    cis_ubuntu2204_section1: true
+    cis_ubuntu2204_section2: false
+    cis_ubuntu2204_section3: false
+    cis_ubuntu2204_section4: false
+    cis_ubuntu2204_section5: false
+    cis_ubuntu2204_section6: false
+    cis_ubuntu2204_section7: false
+    
+    
+    Then run all sections once you're confident.
+    
+    
+    
+    Want me to write out the playbook.yml file with Vagrant-safe defaults right here, so you can run it immediately?
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
